@@ -149,6 +149,8 @@ stateDiagram-v2
 
 0.3.13 取消「Dots 出声期间关闭麦克风」。0.3.9 在下行电平达到 0.02 以及其后约 0.6 秒内把上行增益打到 0，人声在这段时间进不了 Dots。平稳噪声门保留。会话刷新改为与库内 BYE 相同的 Request-URI，并声明 `refresher=uac`；一次刷新在途时不叠下一次，8 秒没有响应就记下 `lastRefreshCode=0` 并留到下一轮。`422` 时改用响应里的 `Min-SE` 重排间隔。通话记录由 service worker 写入 `storage.local`（offscreen 文档不能用 `chrome.storage`）。若通话还在记录里、offscreen 却已经换过，下次启动把 `lastCallEnd` 记为 `offscreen_restarted`。M5 人耳验收仍未通过。
 
+0.4.0 版本号对应本次用户现场反馈：约 15 分钟通话没有自动挂断，且多次打断恢复可用。该反馈是实际使用体验记录，不替代 M1–M6 的实验室验收；其余表格中的关卡状态保持原样。
+
 ### 3.3 已排除或备选
 
 | 路线 | 处置 |

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "RingCentral Voice Bridge",
-  "version": "0.3.13",
+  "version": "0.4.0",
   "description": "Local-only RingCentral WebPhone bridge control",
   "permissions": ["alarms", "offscreen", "nativeMessaging", "storage", "scripting", "tabs"],
   "host_permissions": [
