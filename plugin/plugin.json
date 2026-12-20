@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "ringcentral-dot-bridge",
+  "version": "0.1.0",
+  "description": "Verified owner Direct messages for an existing dot. Requires deployed OAuth MCP Events server; not connected by installing this package alone."
+}

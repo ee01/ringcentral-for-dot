@@ -1,0 +1,23 @@
+services:
+  db:
+    image: postgres:17-bookworm
+    environment:
+      POSTGRES_USER: bridge
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?inject database password}
+      POSTGRES_DB: bridge
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: ["bridge-db:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U bridge -d bridge"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+  bridge:
+    build: .
+    env_file: .env
+    ports: ["127.0.0.1:3000:3000"]
+    depends_on:
+      db: {condition: service_healthy}
+    restart: unless-stopped
+volumes:
+  bridge-db:

@@ -1,0 +1,47 @@
+{
+  "name": "ringcentral-dot-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24 <25"
+  },
+  "scripts": {
+    "dev": "tsx --env-file-if-exists=.env src/main.ts",
+    "start": "node --env-file-if-exists=.env dist/main.js",
+    "bridge": "tsx --env-file-if-exists=.env src/cli.ts",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint src tests scripts",
+    "test": "vitest run",
+    "test:protocol": "vitest run tests/protocol",
+    "test:integration": "vitest run tests/integration",
+    "check": "npm run typecheck && npm run lint && npm test && npm run build",
+    "artifacts": "tsx scripts/verify-artifacts.ts",
+    "format": "prettier --write src tests scripts plugin/*.json package.json tsconfig*.json vitest.config.ts eslint.config.js"
+  },
+  "dependencies": {
+    "fastify": "5.12.7",
+    "ipaddr.js": "2.5.0",
+    "jose": "6.2.13",
+    "pg": "8.23.1",
+    "standardwebhooks": "1.1.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@types/node": "26.6.5",
+    "@types/pg": "8.23.1",
+    "embedded-postgres": "18.4.0-beta.17",
+    "eslint": "10.13.0",
+    "prettier": "3.9.10",
+    "tsx": "4.23.15",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.72.1",
+    "vitest": "4.1.12"
+  },
+  "allowScripts": {
+    "@embedded-postgres/darwin-arm64@18.4.0-beta.17": true,
+    "esbuild@0.28.2": true
+  }
+}

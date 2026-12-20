@@ -1,0 +1,17 @@
+{
+  "name": "ringcentral-voice-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": {
+    "ringcentral-web-phone": "2.6.0"
+  },
+  "devDependencies": {
+    "@yao-pkg/pkg": "6.26.3",
+    "esbuild": "0.28.2"
+  }
+}

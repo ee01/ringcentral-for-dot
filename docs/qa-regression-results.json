@@ -1,0 +1,68 @@
+{
+  "date": "2026-10-28",
+  "version": "0.1.0",
+  "artifactRevision": "qa1",
+  "discovery": {
+    "tests": 86,
+    "files": [
+      "tests/integration/bridge.test.ts",
+      "tests/protocol/schema.test.ts",
+      "tests/unit/pg-lifecycle.test.ts",
+      "tests/unit/security.test.ts"
+    ],
+    "preservedQACopyTestFiles": 3,
+    "duplicateCopiesDiscovered": 0
+  },
+  "targeted": {
+    "exitCode": 0,
+    "passed": 6,
+    "skippedByNameFilter": 42,
+    "failed": 0,
+    "cases": [
+      {
+        "name": "real PostgreSQL durable delivery PostgreSQL process restart preserves queued replies and dedup",
+        "status": "passed"
+      },
+      {
+        "name": "CLI and live process smoke activate preflight rejects [] without effects",
+        "status": "passed"
+      },
+      {
+        "name": "CLI and live process smoke activate preflight rejects [ '--apply' ] without effects",
+        "status": "passed"
+      },
+      {
+        "name": "CLI and live process smoke activate preflight rejects [ '--phase0-evidence-confirmed' ] without effects",
+        "status": "passed"
+      },
+      {
+        "name": "pool errors 57P01 stay visible before and after close",
+        "status": "passed"
+      },
+      {
+        "name": "pool errors 08006 stay visible before and after close",
+        "status": "passed"
+      }
+    ]
+  },
+  "coldCheck": {
+    "preparation": "npm ci; fresh native PostgreSQL cluster; TEST_DATABASE_URL unset for this command",
+    "command": "env -u TEST_DATABASE_URL npm run check",
+    "exitCode": 0,
+    "testFiles": 4,
+    "passed": 86,
+    "failed": 0,
+    "skipped": 0,
+    "unhandledErrorReported": false,
+    "typecheck": "PASS",
+    "lint": "PASS",
+    "build": "PASS"
+  },
+  "notRun": [
+    "container build/run",
+    "remote CI",
+    "real ChatGPT/RingCentral Phase 0",
+    "formal activation"
+  ],
+  "independentReverification": "PENDING"
+}

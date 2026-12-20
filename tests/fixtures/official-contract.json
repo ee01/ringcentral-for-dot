@@ -1,0 +1,85 @@
+{
+  "source": "https://assets-developers.ringcentral.com/dpw/api-reference/specs/public/office/api-reference.25549d.json",
+  "fetchedAt": "2026-10-28",
+  "version": "1.0.60-20260812-12a43af6",
+  "sha256": "68215a511ca96944d2601e652ca42e353746f36d9cdd6867f86642dfea030a4e",
+  "operations": {
+    "readExtension": {
+      "path": "/restapi/v1.0/account/{accountId}/extension/{extensionId}",
+      "method": "get",
+      "responses": ["200"],
+      "permission": "ReadAccounts",
+      "rateGroup": "Light"
+    },
+    "readGlipConversationNew": {
+      "path": "/team-messaging/v1/conversations/{chatId}",
+      "method": "get",
+      "responses": ["200", "404"],
+      "permission": "TeamMessaging",
+      "rateGroup": "Light"
+    },
+    "readGlipPostNew": {
+      "path": "/team-messaging/v1/chats/{chatId}/posts/{postId}",
+      "method": "get",
+      "responses": ["200", "404"],
+      "permission": "TeamMessaging",
+      "rateGroup": "Light"
+    },
+    "readGlipPostsNew": {
+      "path": "/team-messaging/v1/chats/{chatId}/posts",
+      "method": "get",
+      "responses": ["200"],
+      "permission": "TeamMessaging",
+      "rateGroup": "Medium"
+    },
+    "createGlipPostNew": {
+      "path": "/team-messaging/v1/chats/{chatId}/posts",
+      "method": "post",
+      "responses": ["201", "400", "404"],
+      "permission": "TeamMessaging",
+      "rateGroup": "Medium"
+    },
+    "readGlipPersonNew": {
+      "path": "/team-messaging/v1/persons/{personId}",
+      "method": "get",
+      "responses": ["200", "207", "403", "404"],
+      "permission": "TeamMessaging",
+      "rateGroup": "Light"
+    },
+    "createSubscription": {
+      "path": "/restapi/v1.0/subscription",
+      "method": "post",
+      "responses": ["200", "400", "403", "500", "503"],
+      "permission": null,
+      "rateGroup": "Medium"
+    },
+    "renewSubscription": {
+      "path": "/restapi/v1.0/subscription/{subscriptionId}/renew",
+      "method": "post",
+      "responses": ["200", "400", "403", "404", "500", "503"],
+      "permission": null,
+      "rateGroup": "Light"
+    }
+  },
+  "conversation": {
+    "types": ["Direct", "Personal", "Group"],
+    "memberIdType": "string"
+  },
+  "post": {
+    "idType": "string",
+    "chatField": "groupId",
+    "authorField": "creatorId",
+    "typeValues": ["TextMessage", "PersonJoined", "PersonsAdded"]
+  },
+  "pagination": {
+    "recordCount": {
+      "maximum": 250,
+      "type": "integer",
+      "format": "int32",
+      "default": 30
+    },
+    "pageToken": {
+      "type": "string"
+    }
+  }
+}

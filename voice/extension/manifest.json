@@ -1,0 +1,32 @@
+{
+  "manifest_version": 3,
+  "name": "RingCentral Voice Bridge",
+  "version": "0.3.13",
+  "description": "Local-only RingCentral WebPhone bridge control",
+  "permissions": ["alarms", "offscreen", "nativeMessaging", "storage", "scripting", "tabs"],
+  "host_permissions": [
+    "https://platform.ringcentral.com/*",
+    "https://*.ringcentral.com/*",
+    "https://chatgpt.com/dots/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://chatgpt.com/dots/*"],
+      "js": ["dots-content.js"],
+      "all_frames": true,
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://chatgpt.com/dots/*"],
+      "js": ["dots-main.js"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ],
+  "background": {
+    "service_worker": "service-worker.js",
+    "type": "module"
+  },
+  "minimum_chrome_version": "116"
+}
