@@ -1,0 +1,140 @@
+:root {
+  color: #1c1915;
+  background: #f4f0e8;
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 2rem 1.25rem 3rem;
+}
+
+.eyebrow {
+  margin: 0;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 0.75rem;
+  color: #6d645b;
+}
+
+h1 {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 2rem;
+  font-weight: 600;
+}
+
+h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.boundary,
+.hint,
+#enable-status,
+#form-status {
+  color: #4e463f;
+  line-height: 1.5;
+}
+
+.enable {
+  display: flex;
+  gap: 0.6rem;
+  align-items: center;
+  margin: 1.25rem 0 0.25rem;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+}
+
+form,
+.preview,
+ol {
+  margin-top: 1rem;
+}
+
+label {
+  display: block;
+  margin: 0.8rem 0 0.3rem;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 0.9rem;
+}
+
+select,
+textarea,
+button {
+  font: inherit;
+}
+
+select,
+textarea,
+#copy-fallback {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid #c9bfb2;
+  border-radius: 6px;
+  background: #fffdf9;
+  padding: 0.6rem 0.7rem;
+}
+
+.preview {
+  border-left: 3px solid #8c4a2f;
+  padding: 0.2rem 0 0.2rem 0.9rem;
+}
+
+pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0.4rem 0 0;
+  font-family: "IBM Plex Mono", "SF Mono", ui-monospace, monospace;
+  font-size: 0.92rem;
+}
+
+.actions {
+  display: flex;
+  gap: 0.6rem;
+  margin-top: 0.9rem;
+}
+
+button {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.55rem 0.95rem;
+  background: #8c4a2f;
+  color: #fffaf6;
+  cursor: pointer;
+}
+
+button[disabled] {
+  background: #c9bfb2;
+  cursor: not-allowed;
+}
+
+#cancel {
+  background: transparent;
+  color: #1c1915;
+  border: 1px solid #c9bfb2;
+}
+
+ol {
+  padding-left: 1.2rem;
+}
+
+li {
+  margin: 0.8rem 0;
+}
+
+li button {
+  margin-left: 0.6rem;
+  background: #2f4a3c;
+}
+
+.meta {
+  display: block;
+  color: #6d645b;
+  font-family: "Avenir Next", "Segoe UI", sans-serif;
+  font-size: 0.85rem;
+}
