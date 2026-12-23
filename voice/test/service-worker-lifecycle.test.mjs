@@ -4,7 +4,7 @@ import test from "node:test";
 import vm from "node:vm";
 
 const serviceWorker = (await readFile(new URL("../extension/service-worker.js", import.meta.url), "utf8"))
-  .replace(/^import .*;\r?\n/m, "") +
+  .replace(/^import .*;\r?\n/gm, "") +
   "\nglobalThis.testStartDotsCall = startDotsCall; globalThis.testHandleNativeReload = handleNativeReload;";
 
 function makeEvent() {

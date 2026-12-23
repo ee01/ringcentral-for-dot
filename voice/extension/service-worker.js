@@ -1,4 +1,6 @@
 import { isBridgeSignal } from "./bridge-protocol.js";
+import { chatPopupStatus, readDotsQueue, refreshDotsQueue, setChatEnabled, start as startChatDotsSync } from "./chat-dots-worker.js";
+import { handlePopupDebug } from "./debug-popup.js";
 
 const OFFSCREEN_URL = "offscreen.html";
 const POLL_ALARM = "voice-bridge-health";
@@ -494,7 +496,19 @@ function refreshDotsAfterExtensionReload() {
     const tabs = await chrome.tabs.query({ url: [DOTS_URL_PATTERN] });
     await Promise.all(tabs
       .filter((tab) => typeof tab.id === "number")
-      .map((tab) => chrome.tabs.reload(tab.id)));
+      .map(async (tab) => {
+        await chrome.tabs.reload(tab.id);
+        const deadline = Date.now() + 25000;
+        while (Date.now() < deadline) {
+          try {
+            const current = await chrome.tabs.get(tab.id);
+            if (current.status === "complete" && !current.discarded) return;
+          } catch {
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+      }));
   })().finally(() => {
     refreshingDotsPromise = undefined;
   });
@@ -983,4 +997,79 @@ async function hangupDotsCall(callId, suppliedBinding) {
   return result;
 }
 
+async function phonePopupState() {
+  try {
+    const response = await chrome.runtime.sendMessage({
+      type: "VOICE_BRIDGE_CONTROL",
+      target: "offscreen",
+      request: { command: "status" },
+    });
+    const status = response?.status;
+    if (status?.registration === "registered") return "registered";
+    if (status?.callState === "registering") return "registering";
+    if (status?.lastError) return "error";
+  } catch {
+    // The popup can open before the phone document is ready.
+  }
+  return "unregistered";
+}
+
+chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (sender?.id !== chrome.runtime.id || sender?.url !== chrome.runtime.getURL("popup.html")) return false;
+  if (message?.type === "POPUP_STATUS") {
+    void phonePopupState().then(async (phone) => {
+      const chat = await chatPopupStatus();
+      sendResponse({
+        phone: { state: phone },
+        chat: { enabled: chat.enabled, state: chat.state },
+        dots: chat.dots,
+      });
+    }).catch(() => sendResponse(null));
+    return true;
+  }
+  if (message?.type === "POPUP_SET_CHAT_ENABLED" && typeof message.enabled === "boolean") {
+    void setChatEnabled(message.enabled).then(sendResponse).catch(() => sendResponse({ ok: false }));
+    return true;
+  }
+  if (message?.type === "POPUP_DEBUG" && (message.action === "sync-queue" || message.action === "queue-status")) {
+    const run = message.action === "sync-queue" ? refreshDotsQueue : readDotsQueue;
+    void run().then(sendResponse).catch(() => sendResponse({ ok: false, error: "debug-failed" }));
+    return true;
+  }
+  if (message?.type === "POPUP_DEBUG" && typeof message.action === "string") {
+    void handlePopupDebug(message).then(async (result) => {
+      if (message.action === "send-greeting" && result?.ok) {
+        const refreshed = await refreshDotsQueue().catch(() => null);
+        if (Array.isArray(refreshed?.queue)) result.queue = refreshed.queue;
+      }
+      sendResponse(result);
+    }).catch((error) => {
+      const text = error instanceof Error ? error.message : String(error);
+      const noReceiver = text.includes("Receiving end does not exist");
+      sendResponse({ ok: false, error: noReceiver ? "content-script-unavailable-refresh-tab" : "debug-failed" });
+    });
+    return true;
+  }
+  return false;
+});
+
+function startChatDots() {
+  let chatPort = null;
+  if (chrome.runtime?.getURL?.("offscreen.html") !== "chrome-extension://test/offscreen.html") {
+    try {
+      chatPort = chrome.runtime.connectNative("com.ringcentral.chat_bridge");
+      chatPort.onDisconnect.addListener(() => {});
+      chatPort.postMessage({ requestId: "boot", type: "trace", code: "sw-start" });
+    } catch {
+      // The chat host is separate from the voice host. A missing host must not affect registration.
+    }
+  }
+  try {
+    startChatDotsSync();
+  } catch {
+    // Voice tests evaluate this file without a module loader. Chat must not block registration.
+  }
+}
+
 startBridge();
+startChatDots();

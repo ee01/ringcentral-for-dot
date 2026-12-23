@@ -1,9 +1,19 @@
 {
   "manifest_version": 3,
-  "name": "RingCentral Voice Bridge",
-  "version": "0.4.0",
-  "description": "Local-only RingCentral WebPhone bridge control",
-  "permissions": ["alarms", "offscreen", "nativeMessaging", "storage", "scripting", "tabs"],
+  "name": "RingCentral Dots",
+  "version": "0.5.0",
+  "description": "Local-only RingCentral WebPhone bridge control for Dots",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "RingCentral Dots",
+    "default_popup": "popup.html"
+  },
+  "permissions": ["alarms", "offscreen", "nativeMessaging", "storage", "scripting", "tabs", "webNavigation"],
   "host_permissions": [
     "https://platform.ringcentral.com/*",
     "https://*.ringcentral.com/*",
@@ -21,6 +31,36 @@
       "js": ["dots-main.js"],
       "all_frames": true,
       "run_at": "document_start",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://chatgpt.com/dots/*"],
+      "js": ["chat-read.js"],
+      "all_frames": true,
+      "run_at": "document_idle",
+      "type": "module"
+    },
+    {
+      "matches": ["https://chatgpt.com/dots/*"],
+      "js": ["chat-storage.js"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "type": "module",
+      "world": "MAIN"
+    },
+    {
+      "matches": ["https://chatgpt.com/dots/*"],
+      "js": ["debug-content.js"],
+      "all_frames": true,
+      "run_at": "document_idle",
+      "type": "module"
+    },
+    {
+      "matches": ["https://chatgpt.com/dots/*"],
+      "js": ["debug-page.mjs"],
+      "all_frames": true,
+      "run_at": "document_start",
+      "type": "module",
       "world": "MAIN"
     }
   ],

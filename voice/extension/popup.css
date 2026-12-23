@@ -1,0 +1,66 @@
+/* Design tokens — 8pt grid, one accent, semantic colours. Dark by default, light follows system. */
+:root {
+  --bg: #121315; --surface: #1a1c1f; --line: #2a2d31;
+  --text: #ecedee; --muted: #9a9fa6;
+  --ok: #3ecf8e; --warn: #f2b84b; --err: #f06a6a; --off: #6b7077;
+  --accent: #5aa9ff;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1); --t: 160ms;
+  color-scheme: dark light;
+  font: 13px/1.4 -apple-system, "SF Pro Text", "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root { --bg:#fafaf9; --surface:#fff; --line:#e4e4e1; --text:#1b1c1e; --muted:#5f646b;
+          --ok:#12805a; --warn:#946200; --err:#c23a3a; --off:#8a8f96; --accent:#1c6fd1; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; width: 320px; background: var(--bg); color: var(--text); }
+main { padding: 16px; display: grid; gap: 16px; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.eyebrow { margin: 0 0 4px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+h1 { margin: 0; font-size: 16px; font-weight: 600; line-height: 24px; }
+.mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-variant-numeric: tabular-nums; }
+
+.icon-btn { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 8px;
+  background: transparent; color: var(--muted); cursor: pointer; transition: background var(--t) var(--ease), color var(--t) var(--ease); }
+.icon-btn:hover { background: var(--surface); color: var(--text); }
+.icon-btn:active svg { transform: rotate(90deg); }
+.icon-btn svg { transition: transform 240ms var(--ease); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+.row { display: grid; grid-template-columns: 8px 1fr auto; column-gap: 12px; align-items: center; padding: 12px 16px; min-height: 56px; }
+.row + .row { border-top: 1px solid var(--line); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--off); }
+.row[data-s="ok"] .dot { background: var(--ok); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+.row[data-s="warn"] .dot { background: var(--warn); }
+.row[data-s="err"] .dot { background: var(--err); }
+.name { font-weight: 500; }
+.detail { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.badge { font-size: 12px; font-weight: 500; }
+.row[data-s="ok"] .badge { color: var(--ok); }
+.row[data-s="warn"] .badge { color: var(--warn); }
+.row[data-s="err"] .badge { color: var(--err); }
+.row[data-s="off"] .badge { color: var(--muted); }
+.skeleton { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--text) 6%, transparent), transparent) 0 0/200% 100%;
+  animation: sheen 1.2s linear infinite; }
+@keyframes sheen { to { background-position: -200% 0; } }
+
+.switch-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.switch-row label { font-weight: 500; }
+.switch-row p { margin: 0; font-size: 12px; color: var(--muted); }
+.switch { appearance: none; flex: none; width: 40px; height: 24px; border-radius: 12px; margin: 0; cursor: pointer;
+  background: var(--line); position: relative; transition: background var(--t) var(--ease); }
+.switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%;
+  background: #fff; transition: transform 200ms var(--ease); }
+.switch:checked { background: var(--ok); }
+.switch:checked::after { transform: translateX(16px); }
+.switch:disabled { opacity: .5; cursor: not-allowed; }
+.toast { margin: -8px 0 0; font-size: 12px; color: var(--muted); }
+.toast[data-kind="err"] { color: var(--err); }
+
+footer { display: flex; justify-content: flex-end; align-items: center; padding-top: 8px; border-top: 1px solid var(--line); }
+#updated { font-size: 11px; color: var(--muted); }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}

@@ -189,8 +189,8 @@ voice/native-host/        172 上的 native messaging 宿主清单与入口
 
 ### 4.3 从本机到 172
 
-1. 在本机仓库执行 `npm --prefix voice run build`，得到 `voice/dist/extension` 和 172 能直接运行的 `voice` 可执行文件。扩展 ID 使用本机忽略目录中的身份文件保持稳定；只把公钥放入扩展 manifest。
-2. 执行 `./voice/dist/voice deploy`，通过已摸底成功的 `ssh esone.qiu@10.32.62.172`（BatchMode 免密）创建安装目录并同步扩展、CLI、Native Messaging manifest 和 macOS LaunchAgent watchdog。只在配置文件不存在时写入默认非机密配置（分机 `121`、号码 `+8613489991340`）；不同步凭据，不改 Chrome 偏好，不使用调试端口，也不碰 `~/dots-audio-probe`。首次安装 LaunchAgent 后若 Chrome 未运行，watchdog 会启动默认 Chrome。
+1. 在本机仓库执行 `npm --prefix voice run build`，得到 `voice/dist/extension` 和 172 能直接运行的 `voice` 可执行文件。构建产物里的 manifest 带公钥，扩展 ID 使用本机忽略目录中的身份文件保持稳定。电话和 Chat 只有这一份扩展源码：`voice/extension`。Dot 回传到 Service Account 用扩展本地队列 `chatDotsState`。只转发上海时区当天、且带发送时间的 Dot 消息；当天没有就不转发。更早的、没有时间的、用户自己发的，以及从 Service Account 写进页面的，都不回传。桥确认发出后标成「已同步」并丢掉正文。Service Account 发往 DOTS 的监听起点 `sa_listen_from` 只在第一次运行时写下，重启或中断不会把它往后推，因此中断期间的新消息仍会补发，起点之前的收件箱不会补发。发现新消息仍要读页面，发送只走队列里仍待回传的项。
+2. 执行 `./voice/dist/voice deploy`，通过已摸底成功的 `ssh esone.qiu@10.32.62.172`（BatchMode 免密）创建安装目录并同步扩展、CLI、Native Messaging manifest 和 macOS LaunchAgent watchdog。只在配置文件不存在时写入默认非机密配置（分机 `121`、号码 `+8613489991340`）；不同步凭据，不改 Chrome 偏好，不使用调试端口，也不碰 `~/dots-audio-probe`。若 172 上已经加载的 manifest 没有公钥，部署会去掉产物里的公钥再同步，避免换掉当前正在用的扩展身份；Native Messaging 的 `allowed_origins` 只追加、不缩成单个来源。首次安装 LaunchAgent 后若 Chrome 未运行，watchdog 会启动默认 Chrome。
 3. 确认 172 的 `~/.config/voice-bridge/credentials` 已由用户安全配置且权限为 600；部署不会复制或覆盖它。凭据缺失或权限不正确时，自动解锁失败且分机保持 Locked。
 4. 用户在 172 的 `chrome://extensions` 打开开发者模式，加载 `~/voice-bridge/extension`。命令行做不到这一步。扩展启动时会经 Native Messaging host 按需读取凭据并在 offscreen 自动注册。
 5. 扩展负责确保 offscreen 存在，并在缺少 Dots 标签时于默认 profile 创建一个 `https://chatgpt.com/dots/` 后台标签。它不会自动登录、点击 UI 授权或处理多个已有 Dots 标签；用户仍需预先登录并完成必要授权。
@@ -200,6 +200,13 @@ voice/native-host/        172 上的 native messaging 宿主清单与入口
 9. `./voice/dist/voice hangup` 同样经 SSH 调 172 上的命令，结束当前 WebPhone 通话。
 
 升级时先执行 `voice deploy` 同步扩展、CLI 和 Native Messaging host，再执行 `voice reload` 让当前扩展加载更新后的文件。仅在空闲时重载。重载会清空 `storage.session`，随后自动恢复注册。
+
+**部署／重载验收（电话注册是硬门槛）**
+
+- 172 上只要重新部署或重载共用扩展，即使只改 Chat，也必须保证电话在操作结束后恢复并保持注册。操作前先用 `voice status` 确认电话已注册且通话空闲；通话中或无法确认状态时，不重载。
+- 操作后复查 `voice status`（在 172 本机可用 `~/voice-bridge/bin/voice host status`），确认 `registration=registered`、`state=Ready`、`lastError=null`，并在稳定后再查一次。只有注册保持正常，才算部署／重载通过。命令返回成功或 Chat 显示 Ready 都不能替代这项检查。
+- 如果电话未恢复或反复掉注册，视为验收失败。停止后续 Chat 部署或重载，优先恢复上一个已验证的电话配置并复查注册。注册正常与实际通话、音频验收分别记录。
+
 
 0.3.7 加入 `voice reload`。2026-12-20 在 172 上完成第一次换入：当时 Chrome 仍执行缓存的 0.3.3 service worker，`voice reload` 返回 `unsupported_command`；只重启 Chrome 也不会改读磁盘上的新脚本。清掉该 service worker 缓存并重新打开 Chrome 后，脚本缓存出现 0.3.7 的 reload 处理，Secure Preferences 中的 service worker 版本为 0.3.7。随后 `voice reload` 返回 `reloadScheduled`，重载后自动恢复为 `registered / Ready`、`callState=idle`、`lastError=null`。此后升级用 `voice deploy` + `voice reload`。reload 检查 offscreen `callState` 必须为 `idle`，否则拒绝且不重载；重载后用非敏感的一次性标记刷新所有已有 Dots 标签，然后由启动恢复路径自动注册。
 
@@ -213,7 +220,7 @@ voice/native-host/        172 上的 native messaging 宿主清单与入口
 
 2026-12-20 把 0.3.13 换入 172。中间构建在 offscreen 里调用了 `chrome.storage`，该文档不能用这个 API，页面脚本没有起来，`voice reload` 返回 `reload_request_failed`。退出并重新打开 Chrome 后，service worker 版本是 0.3.13。状态为 `registered / Ready`、`callState=idle`、`dots=unknown`、`lastError=null`、`lastCallEnd=null`。
 
-watchdog 以当前 macOS 用户的 LaunchAgent 运行，只在该用户登录的 GUI session 中有效；关机、用户未登录、Chrome 无法启动、网络/凭据失效、系统休眠或 RingCentral 服务异常时，不能保证来电不进语音信箱。它不监控电话、不自动拨号，也不绕过扩展的 owner ACL。
+watchdog 以当前 macOS 用户的 LaunchAgent `com.ringcentral.voice-bridge.watchdog` 运行，只在该用户登录的 GUI session 中有效。它只在没有 `Google Chrome` 进程时打开 Chrome，不重启已经在跑的 Chrome，也不管理 Chat。Chat 桥是另一个 LaunchAgent `com.ringcentral.chat-bridge`，只监听本机 `127.0.0.1`，不并进这个 watchdog，扩展重载也不会重启它。关机、用户未登录、Chrome 无法启动、网络/凭据失效、系统休眠或 RingCentral 服务异常时，不能保证来电不进语音信箱。watchdog 不监控电话、不自动拨号，也不绕过扩展的 owner ACL。
 
 ### 4.4 必须用户在 172 上手动做的事
 
@@ -236,7 +243,7 @@ watchdog 以当前 macOS 用户的 LaunchAgent 运行，只在该用户登录的
 
 `credentials` 使用 `KEY=value` 行格式，文件权限必须为 `600`；缺失、权限过宽或字段不完整时，自动注册明确失败。凭据只在 Native Messaging 的启动恢复请求中从本机 host 短暂传给 service worker 并转发到 offscreen；不写扩展目录、`storage`、日志或 stdout，也不经 SSH 参数返回本机。`voice unlock` 命令仍可供手动恢复使用。
 
-macOS LaunchAgent watchdog 是唯一系统级进程：负责在用户登录期间发现 Chrome 退出后重新打开 Chrome；扩展内的 service worker/offscreen 负责凭据恢复、WebPhone 注册与重试、Dots 标签保持。它是尽力恢复机制而非可用性保证；关机、用户注销、权限提示、页面登出、凭据撤销、网络故障或服务商转语音信箱规则仍可能使来电无法接听。
+电话侧的系统级进程仍是 voice-bridge watchdog：负责在用户登录期间发现 Chrome 退出后重新打开 Chrome。扩展内的 service worker/offscreen 负责凭据恢复、WebPhone 注册与重试、Dots 标签保持。Chat 桥进程单独存在，不由这个 watchdog 拉起。watchdog 是尽力恢复机制而非可用性保证；关机、用户注销、权限提示、页面登出、凭据撤销、网络故障或服务商转语音信箱规则仍可能使来电无法接听。
 
 配置里还有这些非机密项，放在 172 的配置文件中，不进扩展包：
 
