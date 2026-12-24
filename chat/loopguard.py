@@ -9,9 +9,10 @@ def fingerprint(text: str) -> str:
 def classify(post: Dict[str, str], self_id: str, target_id: str, outbound: List[dict], now: float) -> str:
     """Decide whether a Team Messaging post should be handed to DOTS.
 
-    Messages this service created are dropped. A mirror posted with the target
-    user's token is dropped by id, and also by text fingerprint until that
-    record expires, so a fast webhook cannot loop back into DOTS.
+    Posts this service created are dropped by id. The service account's own
+    author is always dropped. A target user's text is not a duplicate key:
+    the mirror ledger owns an in-flight echo, and a new post with the same
+    words still passes.
     """
     post_id = post.get("id") or ""
     creator = post.get("creatorId") or ""
@@ -24,10 +25,7 @@ def classify(post: Dict[str, str], self_id: str, target_id: str, outbound: List[
             return "drop:own_id"
         if item.get("until", 0) < now or item.get("fingerprint") != digest:
             continue
-        role = item.get("role")
-        if role == "target" and creator == target_id:
-            return "drop:mirror"
-        if role == "service" and creator == self_id:
+        if item.get("role") == "service" and creator == self_id:
             return "drop:service_echo"
     if creator == self_id:
         return "drop:from_self"
@@ -65,11 +63,26 @@ def seed_seen(state: dict, posts: List[dict]) -> int:
     return added
 
 
+def remember_seen(state: dict, post_id: str) -> None:
+    if not post_id:
+        return
+    seen = state.setdefault("seen", [])
+    if post_id not in seen:
+        seen.append(post_id)
+    if len(seen) > 5000:
+        del seen[:-5000]
+
+
 def apply_post(state: dict, post: dict, now: float) -> str:
     post_id = post.get("id") or ""
     seen = state.setdefault("seen", [])
     if post_id and post_id in seen:
         return "seen"
+    from mirror import observe_inbound
+
+    observed = observe_inbound(state, post, now)
+    if observed:
+        return observed
     decision = classify(
         post,
         state.get("self_id") or "",
@@ -88,8 +101,5 @@ def apply_post(state: dict, post: dict, now: float) -> str:
         )
         if len(inbox) > 200:
             del inbox[:-200]
-    if post_id:
-        seen.append(post_id)
-        if len(seen) > 5000:
-            del seen[:-5000]
+    remember_seen(state, post_id)
     return decision

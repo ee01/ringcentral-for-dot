@@ -1,6 +1,9 @@
 import unittest
 
-from dotsync import accept_dots, arm_pending, claim_pending, mark_injected, release_claim
+import time
+
+from dotsync import accept_dots, arm_pending, claim_pending, consume_injection_echo, mark_injected, release_claim
+from loopguard import fingerprint
 
 
 class DotsSyncTest(unittest.TestCase):
@@ -21,6 +24,16 @@ class DotsSyncTest(unittest.TestCase):
         mark_injected(state, "dots-1", "inbox-1")
         self.assertEqual(accept_dots(state, "dots-1"), "skip")
         self.assertEqual(state["inbox"], [])
+        self.assertTrue(consume_injection_echo(state, "dots-real", "hello", "user", time.time()))
+        self.assertEqual(accept_dots(state, "dots-real"), "skip")
+        self.assertFalse(consume_injection_echo(state, "dots-other", "different", "user", time.time()))
+        self.assertEqual(accept_dots(state, "dots-other"), "send")
+        self.assertFalse(consume_injection_echo(state, "dots-late", "hello", "user", time.time() + 1000))
+        state["injection_echoes"].append(
+            {"inboxId": "inbox-1", "fingerprint": fingerprint("later"), "until": time.time() - 1, "consumed": False}
+        )
+        self.assertFalse(consume_injection_echo(state, "dots-expired", "later", "user", time.time()))
+        self.assertEqual(accept_dots(state, "dots-expired"), "send")
 
     def test_listen_cursor_starts_once_and_drops_earlier_service_account_mail(self):
         state = {

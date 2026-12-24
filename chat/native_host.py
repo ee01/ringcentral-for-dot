@@ -104,6 +104,7 @@ def handle(message):
         "forward": ("/v1/dots/in", {
             "dotsId": message.get("dotsId") or "",
             "origin": message.get("origin") or "",
+            "conversationId": message.get("conversationId") or "",
             "text": message.get("text") or "",
         }),
         "injected": ("/v1/dots/injected", {

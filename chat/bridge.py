@@ -10,8 +10,22 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Dict, Optional
 
-from dotsync import accept_dots, arm_pending, claim_pending, mark_id, mark_injected, release_claim
+from dotsync import accept_dots, arm_pending, claim_pending, consume_injection_echo, mark_id, mark_injected, release_claim
 from loopguard import apply_post, remember_outbound, seed_seen
+from mirror import (
+    default_mirror_identity,
+    display_text,
+    http_create_post,
+    http_update_post,
+    http_whoami,
+    marker_source,
+    interpret_create_response,
+    recover_after_restart,
+    run_dots_mirror,
+    mirror_user_credentials,
+    mirror_user_ready,
+    run_mirror,
+)
 from rcclient import RcError, RingCentral, list_posts, normalize_post, resolve_binding, send_post, subscription_body
 
 
@@ -42,7 +56,14 @@ class Settings:
         self.bind_port = int(config.get("BIND_PORT", "8787") or "8787")
         self.server = config.get("RC_SERVER_URL") or voice_config.get("RC_VOICE_SERVER_URL") or "https://platform.ringcentral.com"
         self.target_extension = config.get("CHAT_TARGET_EXTENSION") or voice_config.get("VOICE_OWNER_EXTENSION") or ""
+        self.sender_name = (voice_config.get("VOICE_OWNER_NAME") or config.get("CHAT_MIRROR_SENDER_NAME") or "").strip()
+        self.dots_conversation = config.get("CHAT_DOTS_CONVERSATION") or ""
         self.mirror = config.get("CHAT_MIRROR_AS_TARGET", "false").lower() == "true"
+        self.mirror_identity = default_mirror_identity(config.get("CHAT_MIRROR_IDENTITY"))
+        mirror_user = mirror_user_credentials(credentials)
+        self.mirror_client_id = mirror_user["client_id"]
+        self.mirror_client_secret = mirror_user["client_secret"]
+        self.mirror_jwt = mirror_user["jwt"]
         self.public_base = config.get("PUBLIC_BASE_URL", "").rstrip("/")
         self.webhook_route = config.get("WEBHOOK_ROUTE", "")
         self.webhook_verification = config.get("WEBHOOK_VERIFICATION_TOKEN", "")
@@ -75,6 +96,21 @@ class Settings:
     def target_ready(self) -> bool:
         return bool(self.target_client_id and self.target_client_secret and self.target_jwt)
 
+    def mirror_config(self) -> dict:
+        return {
+            "enabled": self.enabled,
+            "mirror": self.mirror,
+            "identity": self.mirror_identity,
+            "token_present": mirror_user_ready({
+                "RC_MIRROR_CLIENT_ID": self.mirror_client_id,
+                "RC_MIRROR_CLIENT_SECRET": self.mirror_client_secret,
+                "RC_MIRROR_JWT": self.mirror_jwt,
+            }),
+            "server": self.server,
+            "sender_name": self.sender_name,
+            "conversation_id": self.dots_conversation,
+        }
+
 
 def load_settings() -> Settings:
     root = config_dir()
@@ -101,6 +137,8 @@ def default_state() -> dict:
         "dots_claims": {},
         "dots_forwarded": [],
         "dots_injected": [],
+        "mirrors": [],
+        "mirror_quarantine": [],
     }
 
 
@@ -153,6 +191,7 @@ class Service:
         self._rc: Optional[RingCentral] = None
         self._target_rc: Optional[RingCentral] = None
         self._lock = threading.Lock()
+        self.store.update(lambda state: recover_after_restart(state, time.time()))
 
     def reload(self) -> None:
         previous = (
@@ -238,6 +277,7 @@ class Service:
         kind, count = self.store.update(mutate)
         self.last_error = "none"
         log("poll", result=kind, count=count, transport=settings.transport)
+        self._hide_polled_markers(state, posts)
 
     def ensure_subscription(self) -> None:
         settings = self.settings
@@ -272,18 +312,16 @@ class Service:
         log("webhook_post", result=decision)
 
     def send(self, text: str, mirror: bool) -> str:
+        if mirror:
+            raise RcError(409, "mirror_requires_event")
         settings = self.settings
         if not settings.enabled:
             raise RcError(409, "disabled")
         cleaned = text.strip()
         if not cleaned or len(cleaned) > 8000:
             raise RcError(400, "invalid_text")
-        if mirror and not settings.mirror:
-            raise RcError(409, "mirror_disabled")
-        if mirror and not settings.target_ready():
-            raise RcError(409, "target_credentials_missing")
-        role = "target" if mirror else "service"
-        client = self.target_client() if mirror else self.client()
+        role = "service"
+        client = self.client()
         record = {}
 
         def start(state):
@@ -311,6 +349,134 @@ class Service:
         log("sent", role=role)
         return message_id
 
+    def _hide_polled_markers(self, state: dict, posts) -> None:
+        if not self.settings.mirror_client_id:
+            return
+        token = ""
+        try:
+            token = RingCentral(
+                self.settings.server,
+                self.settings.mirror_client_id,
+                self.settings.mirror_client_secret,
+                self.settings.mirror_jwt,
+            ).token()
+        except RcError:
+            return
+        if not token:
+            return
+        target = str(state.get("target_id") or "")
+        for item in posts:
+            if str(item.get("creatorId") or "") != target or not marker_source(item.get("text") or ""):
+                continue
+            self._hide_marker(state.get("chat_id") or "", item.get("id") or "", item.get("text") or "", token)
+
+    def _hide_marker(self, chat_id: str, post_id: str, body: str, access_token: str) -> None:
+        cleaned = display_text(body)
+        if not cleaned or cleaned == body or not post_id:
+            return
+        result = http_update_post(self.settings.server, chat_id, post_id, cleaned, access_token)
+        log("marker_hidden", result=result)
+
+    def submit_mirror(self, payload: dict) -> dict:
+        config = self.settings.mirror_config()
+        if config.get("token_present"):
+            config = dict(config)
+            config["identity"] = "user"
+        exchanged = RingCentral(
+            self.settings.server,
+            self.settings.mirror_client_id,
+            self.settings.mirror_client_secret,
+            self.settings.mirror_jwt,
+        )
+
+        def user_access_token():
+            try:
+                return exchanged.token()
+            except RcError:
+                return ""
+
+        def identify():
+            token = user_access_token()
+            if not token:
+                return ("unauthorized", "")
+            return http_whoami(self.settings.server, token)
+
+        def poster(chat_id, text):
+            if config["identity"] == "service_attributed":
+                try:
+                    return ("sent", send_post(self.client(), chat_id, text))
+                except RcError as error:
+                    return interpret_create_response(error.status, {})
+            token = user_access_token()
+            if not token:
+                return ("rejected", "")
+            outcome = http_create_post(self.settings.server, chat_id, text, token)
+            if outcome[0] == "sent":
+                self._hide_marker(chat_id, outcome[1], text, token)
+            return outcome
+
+        def persist(mutate):
+            return self.store.update(mutate)
+
+        result = run_mirror(self.store.read(), payload, config, identify, poster, time.time(), persist)
+        log("mirror", result=result.get("status") or result.get("error") or "", source=result.get("sourceEventId") or "")
+        return result
+
+    def submit_dots(self, dots_id: str, text: str, origin: str, conversation_id: str) -> dict:
+        config = self.settings.mirror_config()
+        chosen = {"identity": "service_attributed"}
+        exchanged = RingCentral(
+            self.settings.server,
+            self.settings.mirror_client_id,
+            self.settings.mirror_client_secret,
+            self.settings.mirror_jwt,
+        )
+
+        def user_access_token():
+            try:
+                return exchanged.token()
+            except RcError:
+                return ""
+
+        def identify():
+            token = user_access_token()
+            if not token:
+                return ("unauthorized", "")
+            return http_whoami(self.settings.server, token)
+
+        def poster(chat_id, body):
+            if chosen["identity"] == "user":
+                token = user_access_token()
+                if not token:
+                    return ("rejected", "")
+                outcome = http_create_post(self.settings.server, chat_id, body, token)
+                if outcome[0] == "sent":
+                    self._hide_marker(chat_id, outcome[1], body, token)
+                return outcome
+            try:
+                return ("sent", send_post(self.client(), chat_id, body))
+            except RcError as error:
+                return interpret_create_response(error.status, {})
+
+        def persist(mutate):
+            return self.store.update(mutate)
+
+        result = run_dots_mirror(
+            self.store.read(),
+            dots_id,
+            text,
+            config,
+            identify,
+            poster,
+            time.time(),
+            persist,
+            lambda identity: chosen.__setitem__("identity", identity),
+            origin,
+            conversation_id,
+        )
+        log("dots_mirror", result=result.get("status") or result.get("error") or "", identity=chosen["identity"])
+        return result
+
     def snapshot(self) -> dict:
         state = self.store.read()
         settings = self.settings
@@ -320,6 +486,7 @@ class Service:
             "transport": settings.transport,
             "chatReady": bool(state.get("chat_id") and state.get("initialized") and self.last_error == "none"),
             "mirror": settings.mirror,
+            "mirrorIdentity": settings.mirror_identity,
             "webhookConfigured": settings.webhook_configured(),
             "lastError": self.last_error,
             "inbox": len(state.get("inbox") or []),
@@ -403,8 +570,11 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, {"id": message_id})
                 return
             if path == "/v1/mirror":
-                message_id = SERVICE.send(str(payload.get("text") or ""), mirror=True)
-                self._json(200, {"id": message_id})
+                result = SERVICE.submit_mirror(payload)
+                if result.get("error"):
+                    self._json(result.get("http") or 409, {"error": result["error"]})
+                    return
+                self._json(result.get("http") or 200, {"id": result.get("rcMessageId") or "", "status": result.get("status") or "sent"})
                 return
             if path == "/v1/inbox/ack":
                 ids = payload.get("ids") if isinstance(payload.get("ids"), list) else []
@@ -433,19 +603,29 @@ class Handler(BaseHTTPRequestHandler):
                 dots_id = str(payload.get("dotsId") or "")
                 origin = str(payload.get("origin") or "")
                 text = str(payload.get("text") or "")
-                if origin not in ("user", "dot") or not text.strip():
+                conversation_id = str(payload.get("conversationId") or "")
+                if not text.strip():
                     raise RcError(400, "invalid_dots")
                 decision = SERVICE.store.update(lambda state: accept_dots(state, dots_id))
                 if decision != "send":
                     self._json(200, {"status": "skip"})
                     return
-                try:
-                    message_id = SERVICE.send(text, mirror=False)
-                except Exception:
-                    raise
+                echo = SERVICE.store.update(
+                    lambda state: consume_injection_echo(state, dots_id, text, origin, time.time())
+                )
+                if echo:
+                    log("dots_injection_echo")
+                    self._json(200, {"status": "skip"})
+                    return
+                result = SERVICE.submit_dots(dots_id, text, origin, conversation_id)
+                if result.get("error") in ("mirror_sender_unknown", "mirror_unbound", "mirror_sender_unnamed", "user_identity_unverified"):
+                    self._json(200, {"status": "refused", "code": result["error"]})
+                    return
+                if result.get("error"):
+                    raise RcError(result.get("http") or 409, result["error"])
                 SERVICE.store.update(lambda state: mark_id(state, "dots_forwarded", dots_id) or "marked")
                 log("dots_forward", origin=origin)
-                self._json(200, {"status": "sent", "id": message_id})
+                self._json(200, {"status": "sent", "id": result.get("rcMessageId") or ""})
                 return
             if path == "/v1/dots/injected":
                 dots_id = str(payload.get("dotsId") or "")

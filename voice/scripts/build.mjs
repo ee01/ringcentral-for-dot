@@ -43,6 +43,7 @@ await copyFile(join(root, "extension", "dots-content.js"), join(extensionOut, "d
 await copyFile(join(root, "extension", "dots-main.js"), join(extensionOut, "dots-main.js"));
 await copyFile(join(root, "extension", "bridge-protocol.js"), join(extensionOut, "bridge-protocol.js"));
 await copyFile(join(root, "extension", "chat-dots.mjs"), join(extensionOut, "chat-dots.mjs"));
+await copyFile(join(root, "extension", "rc-markup.mjs"), join(extensionOut, "rc-markup.mjs"));
 await copyFile(join(root, "extension", "sync-queue.mjs"), join(extensionOut, "sync-queue.mjs"));
 await copyFile(join(root, "extension", "debug-read.mjs"), join(extensionOut, "debug-read.mjs"));
 await copyFile(join(root, "extension", "debug-queue.mjs"), join(extensionOut, "debug-queue.mjs"));

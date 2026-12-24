@@ -11,7 +11,7 @@ const composer = await readFile(new URL("../extension/chat-composer.mjs", import
 test("phone and chat share one extension popup and the clipboard relay is gone", () => {
   assert.equal(manifest.options_ui, undefined);
   assert.equal(manifest.action.default_popup, "popup.html");
-  assert.equal(manifest.version, "0.5.0");
+  assert.equal(manifest.version, "0.6.0");
   assert.ok(manifest.permissions.includes("webNavigation"));
   assert.deepEqual(manifest.host_permissions, [
     "https://platform.ringcentral.com/*",

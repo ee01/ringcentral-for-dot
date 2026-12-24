@@ -2,6 +2,7 @@ import { matchSubmission } from "./chat-dots.mjs";
 import { collectDotsTab, submitDotsTab } from "./dots-messaging.mjs";
 import {
   applySnapshot,
+  collectDecision,
   markQueueState,
   migrateState,
   pendingWork,
@@ -165,6 +166,7 @@ async function discoverAndForward() {
   }
   let tab = null;
   let snapshot = null;
+  let traceCode = "";
   for (const candidate of candidates) {
     let current = candidate;
     if (current.discarded || current.status === "unloaded" || current.status !== "complete") {
@@ -173,23 +175,22 @@ async function discoverAndForward() {
     }
     if (!current) continue;
     try {
-      const result = await sendCollect(current.id, config.conversationId);
-      if (!snapshot) {
-        snapshot = result;
-        tab = current;
+      const result = await collectDotsTab(current.id, config.conversationId);
+      const decision = collectDecision(result);
+      if (!decision.use) {
+        traceCode = decision.code;
+        continue;
       }
-      if (result?.ok && Array.isArray(result.messages) && result.messages.length) {
-        snapshot = result;
-        tab = current;
-        break;
-      }
+      snapshot = { ok: true, messages: decision.messages, page: result?.page || "", error: "" };
+      tab = current;
+      if (decision.messages.length) break;
     } catch {
-      await request({ type: "trace", code: "collect-throw" });
+      traceCode = "collect-throw";
     }
   }
   if (!tab) {
     await rememberSync({ dots: "idle" });
-    await request({ type: "trace", code: "no-tab" });
+    await request({ type: "trace", code: traceCode || (candidates.length ? "collect-empty" : "no-tab") });
     return { ok: false, error: "no-tab", queue: (await loadState()).queue };
   }
   if (!snapshot?.ok || !Array.isArray(snapshot.messages)) {
@@ -207,10 +208,13 @@ async function discoverAndForward() {
     const forwarded = await request({
       type: "forward",
       dotsId: message.id,
-      origin: "dot",
+      origin: message.origin,
+      conversationId: config.conversationId || "",
       text: message.text,
     });
-    if (forwarded?.ok && (forwarded.status === "sent" || forwarded.status === "skip")) {
+    if (forwarded?.status === "refused") {
+      state.queue = markQueueState(state.queue, message.id, "skipped");
+    } else if (forwarded?.ok && (forwarded.status === "sent" || forwarded.status === "skip")) {
       state.queue = markQueueState(state.queue, message.id, "synced");
     }
   }
@@ -278,12 +282,6 @@ async function tick() {
   } finally {
     ticking = false;
   }
-}
-
-async function sendCollect(tabId, conversationId) {
-  const result = await collectDotsTab(tabId, conversationId);
-  if (result?.ok) return result;
-  throw new Error(result?.error || "collect-failed");
 }
 
 async function waitForTab(tabId) {

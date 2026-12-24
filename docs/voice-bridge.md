@@ -189,7 +189,7 @@ voice/native-host/        172 上的 native messaging 宿主清单与入口
 
 ### 4.3 从本机到 172
 
-1. 在本机仓库执行 `npm --prefix voice run build`，得到 `voice/dist/extension` 和 172 能直接运行的 `voice` 可执行文件。构建产物里的 manifest 带公钥，扩展 ID 使用本机忽略目录中的身份文件保持稳定。电话和 Chat 只有这一份扩展源码：`voice/extension`。Dot 回传到 Service Account 用扩展本地队列 `chatDotsState`。只转发上海时区当天、且带发送时间的 Dot 消息；当天没有就不转发。更早的、没有时间的、用户自己发的，以及从 Service Account 写进页面的，都不回传。桥确认发出后标成「已同步」并丢掉正文。Service Account 发往 DOTS 的监听起点 `sa_listen_from` 只在第一次运行时写下，重启或中断不会把它往后推，因此中断期间的新消息仍会补发，起点之前的收件箱不会补发。发现新消息仍要读页面，发送只走队列里仍待回传的项。
+1. 在本机仓库执行 `npm --prefix voice run build`，得到 `voice/dist/extension` 和 172 能直接运行的 `voice` 可执行文件。构建产物里的 manifest 带公钥，扩展 ID 使用本机忽略目录中的身份文件保持稳定。电话和 Chat 只有这一份扩展源码：`voice/extension`。Dot 回传到 Service Account 用扩展本地队列 `chatDotsState`。只转发上海时区当天、且带发送时间的 Dot 消息；当天没有就不转发。更早的、没有时间的、用户自己发的，以及从 Service Account 写进页面的，都不回传。桥确认发出后标成「已同步」并丢掉正文。Service Account 发往 DOTS 的监听起点 `sa_listen_from` 只在第一次运行时写下，重启或中断不会把它往后推，因此中断期间的新消息仍会补发，起点之前的收件箱不会补发。发现新消息仍要读页面，发送只走队列里仍待回传的项。读到的正文按 RingCentral 聊天源码保留加粗、下划线、列表、分割线、反引号、引用和链接，不再压成纯文本。
 2. 执行 `./voice/dist/voice deploy`，通过已摸底成功的 `ssh esone.qiu@10.32.62.172`（BatchMode 免密）创建安装目录并同步扩展、CLI、Native Messaging manifest 和 macOS LaunchAgent watchdog。只在配置文件不存在时写入默认非机密配置（分机 `121`、号码 `+8613489991340`）；不同步凭据，不改 Chrome 偏好，不使用调试端口，也不碰 `~/dots-audio-probe`。若 172 上已经加载的 manifest 没有公钥，部署会去掉产物里的公钥再同步，避免换掉当前正在用的扩展身份；Native Messaging 的 `allowed_origins` 只追加、不缩成单个来源。首次安装 LaunchAgent 后若 Chrome 未运行，watchdog 会启动默认 Chrome。
 3. 确认 172 的 `~/.config/voice-bridge/credentials` 已由用户安全配置且权限为 600；部署不会复制或覆盖它。凭据缺失或权限不正确时，自动解锁失败且分机保持 Locked。
 4. 用户在 172 的 `chrome://extensions` 打开开发者模式，加载 `~/voice-bridge/extension`。命令行做不到这一步。扩展启动时会经 Native Messaging host 按需读取凭据并在 offscreen 自动注册。

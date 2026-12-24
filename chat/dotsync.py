@@ -1,8 +1,12 @@
+import time
 from datetime import datetime, timezone
+
+from loopguard import fingerprint
 
 
 FORWARDED_CAP = 5000
 CLAIM_TTL_SECONDS = 180
+INJECTION_ECHO_SECONDS = 120
 
 
 def _parse(stamp):
@@ -81,7 +85,47 @@ def mark_id(state, key, dots_id):
 
 
 def mark_injected(state, dots_id, inbox_id):
+    text = ""
+    for item in state.get("inbox") or []:
+        if item.get("id") == inbox_id:
+            text = item.get("text") or ""
+            break
     mark_id(state, "dots_injected", dots_id)
+    cleaned = text.strip() if isinstance(text, str) else ""
+    if cleaned:
+        echoes = state.setdefault("injection_echoes", [])
+        echoes.append(
+            {
+                "inboxId": inbox_id,
+                "fingerprint": fingerprint(cleaned),
+                "until": time.time() + INJECTION_ECHO_SECONDS,
+                "consumed": False,
+            }
+        )
+        if len(echoes) > 50:
+            del echoes[:-50]
     release_claim(state, inbox_id)
     if inbox_id:
         state["inbox"] = [item for item in state.get("inbox") or [] if item.get("id") != inbox_id]
+
+
+def consume_injection_echo(state, dots_id, text, origin, now):
+    """A DOTS message we just injected must not be copied back to RingCentral.
+
+    The page can report a different id from the one recorded at inject time.
+    One fresh injection of the same text is consumed. A later message, or a
+    different text, is left alone.
+    """
+    if origin != "user" or not dots_id or not isinstance(text, str) or not text.strip():
+        return False
+    if dots_id in (state.get("dots_injected") or []) or dots_id in (state.get("dots_forwarded") or []):
+        return True
+    digest = fingerprint(text.strip())
+    for item in state.get("injection_echoes") or []:
+        if item.get("consumed") or item.get("until", 0) < now or item.get("fingerprint") != digest:
+            continue
+        item["consumed"] = True
+        item["dotsId"] = dots_id
+        mark_id(state, "dots_injected", dots_id)
+        return True
+    return False

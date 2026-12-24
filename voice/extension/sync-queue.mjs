@@ -19,6 +19,13 @@ export function isShanghaiToday(sentAt, nowIso) {
   return Boolean(day && today && day === today);
 }
 
+export function dotSyncSentAt(message, seenAt) {
+  const sentAt = stamp(message?.sentAt);
+  if (sentAt) return sentAt;
+  if (message?.origin !== "dot" || !message?.requestCard) return "";
+  return stamp(seenAt);
+}
+
 const STATES = new Set(["pending", "synced", "skipped", "local", "echo"]);
 
 function nowIso() {
@@ -45,7 +52,7 @@ export function normalizeQueue(raw) {
     const state = cleanState(item.state);
     byId.set(item.id, {
       id: item.id,
-      origin: item.origin === "user" ? "user" : "dot",
+      origin: item.origin === "user" || item.origin === "dot" ? item.origin : "unknown",
       state,
       sentAt: stamp(item.sentAt),
       text: state === "pending" ? String(item.text || "") : "",
@@ -72,7 +79,7 @@ export function capQueue(queue) {
 function entry(message, state, seenAt, previous) {
   return {
     id: message.id,
-    origin: message.origin === "user" ? "user" : "dot",
+    origin: message.origin === "user" || message.origin === "dot" ? message.origin : "unknown",
     state,
     sentAt: stamp(message.sentAt || previous?.sentAt),
     text: state === "pending" ? String(message.text || previous?.text || "") : "",
@@ -96,7 +103,17 @@ export function applySnapshot(queue, messages, options = {}) {
         if (message.sentAt) existing.sentAt = message.sentAt;
         continue;
       }
-      byId.set(message.id, entry(message, "local", seenAt, existing));
+      if (existing?.state === "synced") {
+        existing.lastSeenAt = seenAt;
+        if (message.sentAt) existing.sentAt = message.sentAt;
+        existing.text = "";
+        continue;
+      }
+      const state = isShanghaiToday(message.sentAt, seenAt) ? "pending" : "skipped";
+      byId.set(message.id, entry(message, state, seenAt, existing));
+      continue;
+    }
+    if (message.origin !== "dot") {
       continue;
     }
     if (existing?.state === "synced") {
@@ -105,8 +122,10 @@ export function applySnapshot(queue, messages, options = {}) {
       existing.text = "";
       continue;
     }
-    const state = isShanghaiToday(message.sentAt, seenAt) ? "pending" : "skipped";
-    byId.set(message.id, entry(message, state, seenAt, existing));
+    const syncSentAt = message.origin === "dot" ? dotSyncSentAt(message, seenAt) : stamp(message.sentAt);
+    const queued = { ...message, sentAt: syncSentAt || message.sentAt };
+    const state = isShanghaiToday(syncSentAt, seenAt) ? "pending" : "skipped";
+    byId.set(message.id, entry(queued, state, seenAt, existing));
   }
   for (const item of byId.values()) {
     if (item.state === "pending" && !isShanghaiToday(item.sentAt, seenAt)) {
@@ -137,8 +156,21 @@ export function markQueueState(queue, id, state) {
   });
 }
 
+const PAGE_CODE = /^r\d{1,3}-id\d{1,3}-tx\d{1,3}-m\d-t\d$/;
+
+export function collectDecision(result) {
+  if (!result || typeof result !== "object") return { use: false, code: "collect-failed" };
+  if (result.error === "conversation-mismatch") return { use: false, code: "conversation-mismatch" };
+  const messages = Array.isArray(result.messages) ? result.messages : null;
+  if (result.ok === true && messages) return { use: true, messages };
+  if (messages && messages.length > 0) return { use: true, messages };
+  const page = typeof result.page === "string" ? result.page : "";
+  if (PAGE_CODE.test(page)) return { use: false, code: page };
+  return { use: false, code: "collect-empty" };
+}
+
 export function pendingWork(queue) {
-  return normalizeQueue(queue).filter((item) => item.state === "pending" && item.origin === "dot" && item.text);
+  return normalizeQueue(queue).filter((item) => item.state === "pending" && (item.origin === "user" || item.origin === "dot") && item.text);
 }
 
 export function summarize(queue) {
